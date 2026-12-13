@@ -392,6 +392,15 @@ describe('star projector', () => {
         expect(fake.controls[3]).toEqual({ 102: false });
     });
 
+    it('lets a scene that switches the stars off and the nebula on from standby keep the stars off', async () => {
+        const { fake, set, stars, all, act, connected } = await projector();
+        await connected();
+        await act(all, Characteristic.On, false);
+        await new Promise((r) => setTimeout(r, 100));
+        await Promise.all([act(stars, Characteristic.On, false), set(Characteristic.On, true)]);
+        expect(fake.controls[1]).toMatchObject({ 20: true, 102: false, 103: true });
+    });
+
     it('switches the lamp off when the stars are the last part on', async () => {
         const { fake, stars, act, connected } = await projector({ ...PROJECTOR_DPS, 103: false });
         await connected();

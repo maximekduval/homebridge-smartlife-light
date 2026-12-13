@@ -98,7 +98,7 @@ export class LightAccessory {
         if (!this.profile || this.state.on) {
             return this.enqueue({}, { [dp]: true });
         }
-        return this.enqueue({}, { ...this.powerUp(dp), [dp]: true });
+        return this.enqueue({}, { [dp]: true, [this.profile.on]: true }, this.restoredParts(dp));
     }
 
     private detectProfile(live: Dps): LightProfile | null {
@@ -431,18 +431,16 @@ export class LightAccessory {
     }
 
     /**
-     * Powers the lamp from standby, bringing its other parts back as they were before it was switched off (turning the
-     * nebula on brings the stars back, and the other way round). `except` is the part being switched on.
+     * The other parts of the lamp as they were before it was switched off, to bring back with it (turning the nebula on
+     * brings the stars back, and the other way round). `except` is the part being switched on. They go as defaults: a
+     * scene that sets one of them in the same batch wins.
      */
-    private powerUp(except: number): Dps {
+    private restoredParts(except: number): Dps {
         const dps: Dps = {};
         for (const [part, wasOn] of this.remembered) {
             if (part !== except) {
                 dps[part] = wasOn;
             }
-        }
-        if (this.profile) {
-            dps[this.profile.on] = true;
         }
         return dps;
     }
@@ -464,8 +462,10 @@ export class LightAccessory {
 
     /** Sends a change of an extra. Turning one on also powers the lamp when the light needs it. */
     private writeExtra(spec: ExtraSpec, raw: Dps, turningOn = false, defaults: Dps = {}): Promise<void> {
-        const power = spec.powerOn && turningOn && this.profile && !this.state.on ? this.powerUp(spec.dp) : {};
-        return this.enqueue({}, { ...power, ...raw }, defaults);
+        if (!spec.powerOn || !turningOn || !this.profile || this.state.on) {
+            return this.enqueue({}, raw, defaults);
+        }
+        return this.enqueue({}, { ...raw, [this.profile.on]: true }, { ...this.restoredParts(spec.dp), ...defaults });
     }
 
     private addSwitch(service: Service, spec: ExtraSpec) {
