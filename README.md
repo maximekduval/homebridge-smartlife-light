@@ -11,7 +11,7 @@ Adds Wi-Fi lights controlled by the **Smart Life** (or Tuya Smart) app to Apple 
 - **One-minute setup**: enter your Smart Life user code, scan a QR code, done. No developer account, no keys to copy by hand.
 - **Local control**: once set up, the light is driven over your own network (instant, works without internet). The Tuya cloud is only used during the setup.
 - **Everything the light can do**: on/off, brightness, white temperature, colour. What your light does not have is not shown.
-- **Extra controls** for lamps that do more than light: a star projector gets its stars, nebula and rotation speed as separate tiles (see below).
+- **Extra controls** for lamps that do more than light: a star projector gets its power, stars and rotation speed as separate tiles, the main tile being the nebula (see below).
 - **Finds your lights by itself**, even when the router gives them a new IP address.
 
 ## Install
@@ -81,11 +81,11 @@ Some lamps do more than light: a star projector has a nebula light, stars with t
 | `switch` | a switch                                    | on/off features (nebula, laser, night mode) |
 | `light`  | a light with on/off and an intensity slider | stars                                     |
 | `fan`    | a fan with a speed                          | rotation                                  |
-| `all`    | a master switch                             | switching the whole lamp on or off in one tap |
+| `all`    | a power switch                              | switching the whole lamp on or off in one tap |
 
-**Known lamps need nothing.** The **Smart Star Projector** (Tuya product `hi3ejekqmmgajyxz`, sold under several names such as Nebula Glow) gets *All*, *Stars*, *Nebula* and *Rotation* automatically, and its main tile controls the colour of the nebula. Turning one of these on also powers the lamp on.
+**Known lamps need nothing.** The **Smart Star Projector** (Tuya product `hi3ejekqmmgajyxz`, sold under several names such as Nebula Glow) gets *All*, *Stars* and *Rotation* automatically. Its main tile is the nebula: its slider, its colour and its on/off, so the nebula and the stars are switched independently. Turning the nebula, the stars or the rotation on also powers the lamp on.
 
-*All* is a master switch. The Home app opens a list instead of toggling when you tap a lamp that has several tiles, so it is the one-tap way to switch everything on or off. It shows "on" only when the lamp, the stars, the nebula and the rotation all are; from any other state one tap switches everything on, the rotation resuming at its previous speed. For another lamp, add `{ "dp": 20, "type": "all" }` (the data point of its main power) to its `extras`. Switching the lamp off switches stars and nebula off, and switching it on brings both back: that is the lamp's own behaviour.
+*All* is the power switch of the lamp, like the one of the Smart Life app. The Home app opens a list instead of toggling when you tap a lamp that has several tiles, so it is the one-tap way to switch the lamp on or off. Switching it off switches the lamp off; switching it on brings the nebula and the stars back as they were (the lamp keeps its rotation speed by itself). With nothing to bring back, the lamp switches everything on. For another lamp, add `{ "dp": 20, "type": "all" }` (the data point of its main power) to its `extras`.
 
 **For any other lamp**, find what its data points do with `smartlife-light watch <light>`: type a label and press Enter after each action you do in the Smart Life app, and the log shows which data point moved. Then declare them:
 
@@ -99,14 +99,14 @@ Some lamps do more than light: a star projector has a nebula light, stars with t
                 { "dp": 104, "type": "switch", "name": "Night mode" },
                 { "dp": 105, "type": "fan", "name": "Speed", "min": 0, "max": 100 },
                 { "dp": 102, "name": "Étoiles" },
-                { "dp": 103, "exclude": true }
+                { "dp": 101, "exclude": true }
             ]
         }
     ]
 }
 ```
 
-An entry with the data point number of a known extra only changes what you write: here the stars are renamed and the nebula switch is hidden. Parameters of an extra:
+An entry with the data point number of a known extra only changes what you write: here the stars are renamed and the rotation is hidden. Parameters of an extra:
 
 | Parameter      | Type    | Default        | Note                                                                         |
 |----------------|---------|----------------|------------------------------------------------------------------------------|

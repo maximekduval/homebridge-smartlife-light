@@ -41,6 +41,8 @@ export interface ResolvedLight {
     dps?: DpInfo[];
     /** False when the main Brightness is the brightness of the colour (see `Preset`). */
     whiteBrightness: boolean;
+    /** The data point switched by the main tile, when it is not the main power (see `Preset`). */
+    lightOnDp?: number;
     extras: ExtraSpec[];
     minKelvin: number;
     maxKelvin: number;
@@ -121,6 +123,7 @@ export function resolveLights(stored: StoredDevice[], overrides: DeviceOverride[
             productName: base?.productName,
             dps: base?.dps,
             whiteBrightness: preset?.whiteBrightness ?? true,
+            lightOnDp: preset?.lightOnDp,
             extras: resolvedExtras.extras,
             minKelvin: override?.minKelvin ?? 2700,
             maxKelvin: override?.maxKelvin ?? 6500,

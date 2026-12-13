@@ -176,8 +176,10 @@ const PROJECTOR_DPS = {
 };
 
 async function projector(dps: Record<string, unknown> = PROJECTOR_DPS, prepare?: SetupOptions['prepare']) {
-    const { extras } = resolveExtras(findPreset('hi3ejekqmmgajyxz'), undefined, PROJECTOR_CLOUD);
-    const harness = await setup('3.3', true, { dps, cloud: PROJECTOR_CLOUD, prepare, light: { whiteBrightness: false, extras } });
+    const preset = findPreset('hi3ejekqmmgajyxz')!;
+    const { extras } = resolveExtras(preset, undefined, PROJECTOR_CLOUD);
+    const harness = await setup('3.3', true,
+        { dps, cloud: PROJECTOR_CLOUD, prepare, light: { whiteBrightness: false, lightOnDp: preset.lightOnDp, extras } });
     // what the real lamp does by itself
     harness.fake.quirks = (asked) => {
         const side: Record<string, unknown> = {};
@@ -193,81 +195,81 @@ async function projector(dps: Record<string, unknown> = PROJECTOR_DPS, prepare?:
     };
     const tile = (type: any, id: string) => harness.accessory.getServiceById(type, id)!;
     const stars = tile(Service.Lightbulb, 'extra-102');
-    const nebula = tile(Service.Switch, 'extra-103');
     const rotation = tile(Service.Fanv2, 'extra-101');
     const all = tile(Service.Switch, 'extra-20');
     const act = (service: any, c: any, value?: any) => (value === undefined
         ? (service.getCharacteristic(c) as any).handleGetRequest()
         : (service.getCharacteristic(c) as any).handleSetRequest(value));
-    return { ...harness, stars, nebula, rotation, all, act };
+    return { ...harness, stars, rotation, all, act };
 }
 
-describe('star projector master switch', () => {
+describe('star projector power switch', () => {
     const settle = () => new Promise((r) => setTimeout(r, 100));
 
-    it('shows "on" only when the lamp is on and the stars, nebula and rotation all are', async () => {
+    it('shows the main power of the lamp, whatever its parts are doing', async () => {
         const { all, act, connected, fake } = await projector();
         await connected();
         expect(await act(all, Characteristic.On)).toBe(true);
-        fake.push({ 102: false });
-        await settle();
-        expect(await act(all, Characteristic.On)).toBe(false);
-        fake.push({ 102: true, 101: 0 });
-        await settle();
-        expect(await act(all, Characteristic.On)).toBe(false); // the rotation is stopped
-        fake.push({ 101: 300 });
+        fake.push({ 102: false, 103: false, 101: 0 });
         await settle();
         expect(await act(all, Characteristic.On)).toBe(true);
-    });
-
-    it('switches everything on with one tap from a partial state, and resumes the rotation', async () => {
-        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 102: false, 101: 0 });
-        await connected();
-        await act(all, Characteristic.On, true);
-        expect(fake.controls).toEqual([{ 20: true, 102: true, 101: 1000 }]);
-    });
-
-    it('resumes the rotation at the speed it had before it was stopped', async () => {
-        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 101: 400 });
-        await connected();
-        fake.push({ 101: 0 });
-        await settle();
-        await act(all, Characteristic.On, true);
-        expect(fake.controls[0]).toMatchObject({ 20: true, 101: 400 });
-    });
-
-    it('leaves a running rotation alone', async () => {
-        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 102: false, 101: 500 });
-        await connected();
-        await act(all, Characteristic.On, true);
-        expect(fake.controls).toEqual([{ 20: true, 102: true }]);
-    });
-
-    it('powers the lamp on and brings everything up from standby', async () => {
-        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false, 101: 0 });
-        await connected();
-        await act(all, Characteristic.On, true);
-        expect(fake.controls).toEqual([{ 20: true, 102: true, 103: true, 101: 1000 }]);
-    });
-
-    it('switches everything off by switching the lamp off', async () => {
-        const { fake, all, act, connected } = await projector();
-        await connected();
-        await act(all, Characteristic.On, false);
-        expect(fake.controls).toEqual([{ 20: false }]);
+        fake.push({ 20: false });
         await settle();
         expect(await act(all, Characteristic.On)).toBe(false);
+    });
+
+    it('switches the lamp off, then back on with the nebula and the stars as they were', async () => {
+        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 102: false });
+        await connected();
+        await act(all, Characteristic.On, false);
+        await settle();
+        expect(fake.dps[103]).toBe(false); // the lamp switched its parts off with it
+        await act(all, Characteristic.On, true);
+        expect(fake.controls).toEqual([{ 20: false }, { 20: true, 102: false, 103: true }]);
+        await settle();
+        expect(fake.dps).toMatchObject({ 20: true, 102: false, 103: true });
+    });
+
+    it('remembers the parts switched off from the Smart Life app too', async () => {
+        const { fake, all, act, connected } = await projector();
+        await connected();
+        fake.push({ 103: false });
+        await settle();
+        fake.push({ 20: false, 102: false, 103: false });
+        await settle();
+        await act(all, Characteristic.On, true);
+        expect(fake.controls).toEqual([{ 20: true, 102: true, 103: false }]);
+    });
+
+    it('leaves the rotation alone: the lamp keeps its speed while off', async () => {
+        const { fake, all, rotation, act, connected } = await projector({ ...PROJECTOR_DPS, 101: 400 });
+        await connected();
+        await act(all, Characteristic.On, false);
+        await settle();
+        await act(all, Characteristic.On, true);
+        await settle();
+        expect(fake.controls.every((c: Record<string, unknown>) => !('101' in c))).toBe(true);
+        expect(await act(rotation, Characteristic.RotationSpeed)).toBe(40);
+    });
+
+    it('just powers the lamp when there is nothing to bring back: the lamp then switches everything on', async () => {
+        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false });
+        await connected();
+        await act(all, Characteristic.On, true);
+        expect(fake.controls).toEqual([{ 20: true }]);
+        await settle();
+        expect(fake.dps).toMatchObject({ 102: true, 103: true });
     });
 });
 
 describe('star projector', () => {
-    it('shows the lamp, the stars, the nebula and the rotation as tiles of one accessory', async () => {
+    it('shows the nebula, the power, the stars and the rotation as tiles of one accessory', async () => {
         const { accessory, connected } = await projector();
         await connected();
         const lights = accessory.services.filter((s) => s.UUID === Service.Lightbulb.UUID);
         expect(lights.map((s) => s.subtype ?? 'main')).toEqual(['main', 'extra-102']);
-        expect(accessory.getServiceById(Service.Switch, 'extra-20')).toBeDefined(); // the master switch
-        expect(accessory.getServiceById(Service.Switch, 'extra-103')).toBeDefined();
+        expect(accessory.getServiceById(Service.Switch, 'extra-20')).toBeDefined(); // the power switch
+        expect(accessory.getServiceById(Service.Switch, 'extra-103')).toBeUndefined(); // the nebula is the main tile
         expect(accessory.getServiceById(Service.Fanv2, 'extra-101')).toBeDefined();
         expect(accessory.getService(Service.Lightbulb)?.isPrimaryService).toBe(true);
     });
@@ -317,18 +319,39 @@ describe('star projector', () => {
         expect(fake.controls).toEqual([{ 102: false }, { 22: 1000 }, { 22: 10 }]);
     });
 
-    it('powers the lamp on when the nebula is switched on from standby', async () => {
-        const { fake, nebula, act, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false });
+    it('removes the nebula switch that earlier versions left in the cache', async () => {
+        const { accessory, connected } = await projector(PROJECTOR_DPS, (cache) => {
+            cache.addService(Service.Lightbulb, 'Desk');
+            cache.addService(Service.Switch, 'Nebula', 'extra-103');
+        });
         await connected();
-        await act(nebula, Characteristic.On, true);
-        expect(fake.controls).toEqual([{ 20: true, 103: true }]);
+        expect(accessory.getServiceById(Service.Switch, 'extra-103')).toBeUndefined();
     });
 
-    it('does not touch the power when the lamp is already on', async () => {
-        const { fake, nebula, act, connected } = await projector();
+    it('switches the nebula alone with the main tile, the stars staying on', async () => {
+        const { fake, set, get, stars, act, connected } = await projector();
         await connected();
-        await act(nebula, Characteristic.On, false);
+        await set(Characteristic.On, false);
         expect(fake.controls).toEqual([{ 103: false }]);
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await get(Characteristic.On)).toBe(false);
+        expect(await act(stars, Characteristic.On)).toBe(true);
+        await set(Characteristic.On, true);
+        expect(fake.controls[1]).toEqual({ 103: true });
+    });
+
+    it('powers the lamp on when the nebula is switched on from standby', async () => {
+        const { fake, set, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false });
+        await connected();
+        await set(Characteristic.On, true);
+        expect(fake.controls).toEqual([{ 103: true, 20: true }]);
+    });
+
+    it('switches the nebula on with its brightness when its slider is moved up from off', async () => {
+        const { fake, set, connected } = await projector({ ...PROJECTOR_DPS, 103: false });
+        await connected();
+        await Promise.all([set(Characteristic.On, true), set(Characteristic.Brightness, 100)]);
+        expect(fake.controls).toEqual([{ 24: '00ed03e803e8', 103: true }]);
     });
 
     it('sets the rotation speed on its own scale and stops it at 0%', async () => {
@@ -357,14 +380,14 @@ describe('star projector', () => {
     });
 
     it('shows the rotation as stopped while the lamp is off, and keeps its speed to resume at it', async () => {
-        const { fake, rotation, nebula, act, connected } = await projector();
+        const { fake, rotation, get, act, connected } = await projector();
         await connected();
         await act(rotation, Characteristic.Active, 0); // stop it, then...
         fake.push({ 101: 700, 20: false, 102: false, 103: false }); // ...the lamp is switched off, remembering a speed of 70%
         await new Promise((r) => setTimeout(r, 100));
         expect(await act(rotation, Characteristic.Active)).toBe(0);
         expect(await act(rotation, Characteristic.RotationSpeed)).toBe(0);
-        expect(await act(nebula, Characteristic.On)).toBe(false);
+        expect(await get(Characteristic.On)).toBe(false); // the nebula
         expect(fake.dps[101]).toBe(700); // nothing was written to the data point
         fake.push({ 20: true });
         await new Promise((r) => setTimeout(r, 100));
@@ -372,7 +395,7 @@ describe('star projector', () => {
         expect(await act(rotation, Characteristic.RotationSpeed)).toBe(70);
     });
 
-    it('shows the rotation as stopped when everything is switched off with one tap', async () => {
+    it('shows the rotation as stopped when the lamp is switched off with one tap', async () => {
         const { all, rotation, act, connected } = await projector();
         await connected();
         expect(await act(rotation, Characteristic.RotationSpeed)).toBe(100);
@@ -393,13 +416,15 @@ describe('star projector', () => {
     });
 
     it('follows what happens on the lamp or in the Smart Life app', async () => {
-        const { stars, nebula, act, connected, fake, get } = await projector();
+        const { stars, act, connected, fake, get } = await projector();
         await connected();
-        fake.push({ 102: false, 103: false, 22: 505, 20: false });
+        fake.push({ 103: false });
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await get(Characteristic.On)).toBe(false); // the nebula alone was switched off
+        fake.push({ 102: false, 22: 505, 20: false });
         await new Promise((r) => setTimeout(r, 100));
         expect(await act(stars, Characteristic.On)).toBe(false);
         expect(await act(stars, Characteristic.Brightness)).toBe(51);
-        expect(await act(nebula, Characteristic.On)).toBe(false);
         expect(await get(Characteristic.On)).toBe(false);
     });
 

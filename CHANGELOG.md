@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Star projector: the main tile is now the nebula, on/off included. The separate *Nebula* switch is gone (Homebridge removes it from the Home app), so the nebula and the stars each have one slider that switches them on and off independently.
+- *All* is now a power switch, like the one of the Smart Life app: it shows the lamp's main power, and switching the lamp back on brings the nebula and the stars back as they were instead of switching everything on. The rotation keeps its speed, as the lamp does by itself.
+
 ## 0.3.1
 
 - A feature that needs the lamp to be powered (`powerOn`) is shown as off while the lamp is off. The rotation of a star projector no longer shows its remembered speed when everything is switched off; the speed itself is kept, so the rotation resumes where it was.
