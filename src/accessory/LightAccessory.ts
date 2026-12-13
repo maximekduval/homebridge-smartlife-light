@@ -92,9 +92,11 @@ export class LightAccessory {
         if (dp === undefined) {
             return this.enqueue({ on });
         }
-        // switching it off leaves the rest of the lamp alone
-        if (!on || !this.profile || this.state.on) {
-            return this.enqueue({}, { [dp]: on });
+        if (!on) {
+            return this.switchPartOff(dp);
+        }
+        if (!this.profile || this.state.on) {
+            return this.enqueue({}, { [dp]: true });
         }
         return this.enqueue({}, { ...this.powerUp(dp), [dp]: true });
     }
@@ -445,6 +447,21 @@ export class LightAccessory {
         return dps;
     }
 
+    /**
+     * Switches a part of the lamp off. The other parts stay as they are, unless it was the last one on: the lamp is then
+     * switched off (the rotation stops with it), and the part is remembered as on, to come back with the lamp.
+     * Only for a lamp whose main tile is one of its parts (`lightOnDp`): elsewhere the main tile is the power.
+     */
+    private switchPartOff(dp: number): Promise<void> {
+        const dps = this.device?.dps ?? this.lastDps;
+        const parts = this.parts();
+        const lastOne = this.light.lightOnDp !== undefined && parts.includes(dp) && !parts.some((p) => p !== dp && Boolean(dps[p]));
+        if (lastOne && this.profile && this.state.on) {
+            return this.enqueue({}, { [this.profile.on]: false });
+        }
+        return this.enqueue({}, { [dp]: false });
+    }
+
     /** Sends a change of an extra. Turning one on also powers the lamp when the light needs it. */
     private writeExtra(spec: ExtraSpec, raw: Dps, turningOn = false, defaults: Dps = {}): Promise<void> {
         const power = spec.powerOn && turningOn && this.profile && !this.state.on ? this.powerUp(spec.dp) : {};
@@ -455,7 +472,7 @@ export class LightAccessory {
         const { Characteristic } = this.platform.api.hap;
         service.getCharacteristic(Characteristic.On)
             .onGet(() => this.readExtraState(spec, (raw, powered) => powered && Boolean(raw)))
-            .onSet((v) => this.writeExtra(spec, { [spec.dp]: Boolean(v) }, Boolean(v)));
+            .onSet((v) => (v ? this.writeExtra(spec, { [spec.dp]: true }, true) : this.switchPartOff(spec.dp)));
         this.refreshers.push((dps) => service.updateCharacteristic(Characteristic.On, this.powered(spec, dps) && Boolean(dps[spec.dp])));
     }
 

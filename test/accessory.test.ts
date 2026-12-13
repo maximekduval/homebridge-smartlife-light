@@ -374,6 +374,31 @@ describe('star projector', () => {
         expect(fake.controls[1]).toEqual({ 103: true, 20: true, 102: true });
     });
 
+    it('switches the lamp off when the last part on is switched off, and brings that part back with the lamp', async () => {
+        const settle = () => new Promise((r) => setTimeout(r, 100));
+        const { fake, set, stars, all, act, connected } = await projector({ ...PROJECTOR_DPS, 102: false });
+        await connected();
+        await set(Characteristic.On, false); // the nebula was the only part on
+        expect(fake.controls).toEqual([{ 20: false }]);
+        await settle();
+        expect(await act(all, Characteristic.On)).toBe(false);
+        await act(all, Characteristic.On, true);
+        expect(fake.controls[1]).toEqual({ 20: true, 102: false, 103: true });
+        await settle();
+
+        await act(stars, Characteristic.On, true);
+        await settle();
+        await act(stars, Characteristic.On, false); // the nebula is still on: only the stars go
+        expect(fake.controls[3]).toEqual({ 102: false });
+    });
+
+    it('switches the lamp off when the stars are the last part on', async () => {
+        const { fake, stars, act, connected } = await projector({ ...PROJECTOR_DPS, 103: false });
+        await connected();
+        await act(stars, Characteristic.On, false);
+        expect(fake.controls).toEqual([{ 20: false }]);
+    });
+
     it('switches the nebula on with its brightness when its slider is moved up from off', async () => {
         const { fake, set, connected } = await projector({ ...PROJECTOR_DPS, 103: false });
         await connected();
