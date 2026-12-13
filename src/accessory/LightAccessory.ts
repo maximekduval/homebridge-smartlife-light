@@ -96,14 +96,7 @@ export class LightAccessory {
         if (!on || !this.profile || this.state.on) {
             return this.enqueue({}, { [dp]: on });
         }
-        // from standby it powers the lamp, and brings the other parts (the stars) back as they were before
-        const others: Dps = {};
-        for (const [part, wasOn] of this.remembered) {
-            if (part !== dp) {
-                others[part] = wasOn;
-            }
-        }
-        return this.enqueue({}, { ...others, [dp]: true, [this.profile.on]: true });
+        return this.enqueue({}, { ...this.powerUp(dp), [dp]: true });
     }
 
     private detectProfile(live: Dps): LightProfile | null {
@@ -435,13 +428,27 @@ export class LightAccessory {
         return convert(dps[spec.dp], this.powered(spec, dps));
     }
 
+    /**
+     * Powers the lamp from standby, bringing its other parts back as they were before it was switched off (turning the
+     * nebula on brings the stars back, and the other way round). `except` is the part being switched on.
+     */
+    private powerUp(except: number): Dps {
+        const dps: Dps = {};
+        for (const [part, wasOn] of this.remembered) {
+            if (part !== except) {
+                dps[part] = wasOn;
+            }
+        }
+        if (this.profile) {
+            dps[this.profile.on] = true;
+        }
+        return dps;
+    }
+
     /** Sends a change of an extra. Turning one on also powers the lamp when the light needs it. */
     private writeExtra(spec: ExtraSpec, raw: Dps, turningOn = false, defaults: Dps = {}): Promise<void> {
-        const power: Dps = {};
-        if (spec.powerOn && turningOn && this.profile && !this.state.on) {
-            power[this.profile.on] = true;
-        }
-        return this.enqueue({}, { ...raw, ...power }, defaults);
+        const power = spec.powerOn && turningOn && this.profile && !this.state.on ? this.powerUp(spec.dp) : {};
+        return this.enqueue({}, { ...power, ...raw }, defaults);
     }
 
     private addSwitch(service: Service, spec: ExtraSpec) {

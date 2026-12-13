@@ -83,7 +83,7 @@ Some lamps do more than light: a star projector has a nebula light, stars with t
 | `fan`    | a fan with a speed                          | rotation                                  |
 | `all`    | a power switch                              | switching the whole lamp on or off in one tap |
 
-**Known lamps need nothing.** The **Smart Star Projector** (Tuya product `hi3ejekqmmgajyxz`, sold under several names such as Nebula Glow) gets *All*, *Stars* and *Rotation* automatically. Its main tile is the nebula: its slider, its colour and its on/off, so the nebula and the stars are switched independently. Turning the nebula, the stars or the rotation on also powers the lamp on; turning the nebula on from standby also brings the stars back as they were.
+**Known lamps need nothing.** The **Smart Star Projector** (Tuya product `hi3ejekqmmgajyxz`, sold under several names such as Nebula Glow) gets *All*, *Stars* and *Rotation* automatically. Its main tile is the nebula: its slider, its colour and its on/off, so the nebula and the stars are switched independently. Turning the nebula, the stars or the rotation on also powers the lamp on; turning the nebula or the stars on from standby also brings the other one back as it was.
 
 *All* is the power switch of the lamp, like the one of the Smart Life app. The Home app opens a list instead of toggling when you tap a lamp that has several tiles, so it is the one-tap way to switch the lamp on or off. Switching it off switches the lamp off; switching it on brings the nebula and the stars back as they were (the lamp keeps its rotation speed by itself). With nothing to bring back, the lamp switches everything on. For another lamp, add `{ "dp": 20, "type": "all" }` (the data point of its main power) to its `extras`.
 
