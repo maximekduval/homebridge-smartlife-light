@@ -344,7 +344,24 @@ describe('star projector', () => {
         const { fake, set, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false });
         await connected();
         await set(Characteristic.On, true);
-        expect(fake.controls).toEqual([{ 103: true, 20: true }]);
+        expect(fake.controls).toEqual([{ 103: true, 20: true }]); // nothing remembered: the stars stay off
+    });
+
+    it('brings the stars back as they were when the nebula is switched on from standby', async () => {
+        const settle = () => new Promise((r) => setTimeout(r, 100));
+        const { fake, set, all, act, connected } = await projector();
+        await connected();
+        await act(all, Characteristic.On, false);
+        await settle();
+        await set(Characteristic.On, true);
+        expect(fake.controls[1]).toEqual({ 102: true, 103: true, 20: true });
+
+        fake.push({ 102: false });
+        await settle();
+        await act(all, Characteristic.On, false);
+        await settle();
+        await set(Characteristic.On, true);
+        expect(fake.controls[3]).toEqual({ 102: false, 103: true, 20: true });
     });
 
     it('switches the nebula on with its brightness when its slider is moved up from off', async () => {

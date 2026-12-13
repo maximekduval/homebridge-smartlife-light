@@ -92,9 +92,18 @@ export class LightAccessory {
         if (dp === undefined) {
             return this.enqueue({ on });
         }
-        // switching the part on powers the lamp if needed; switching it off leaves the rest of the lamp alone
-        const power: Dps = on && this.profile && !this.state.on ? { [this.profile.on]: true } : {};
-        return this.enqueue({}, { [dp]: on, ...power });
+        // switching it off leaves the rest of the lamp alone
+        if (!on || !this.profile || this.state.on) {
+            return this.enqueue({}, { [dp]: on });
+        }
+        // from standby it powers the lamp, and brings the other parts (the stars) back as they were before
+        const others: Dps = {};
+        for (const [part, wasOn] of this.remembered) {
+            if (part !== dp) {
+                others[part] = wasOn;
+            }
+        }
+        return this.enqueue({}, { ...others, [dp]: true, [this.profile.on]: true });
     }
 
     private detectProfile(live: Dps): LightProfile | null {
