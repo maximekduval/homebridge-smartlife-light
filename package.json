@@ -32,8 +32,7 @@
     "watch": "npm run build && npm link && nodemon",
     "clean": "rimraf ./dist",
     "build": "rimraf ./dist && tsc",
-    "prepublishOnly": "npm run lint && npm run test && npm run build",
-    "postpublish": "npm run clean"
+    "prepack": "npm run lint && npm test && npm run build"
   },
   "keywords": [
     "homebridge-plugin",
