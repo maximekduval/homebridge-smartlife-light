@@ -90,13 +90,13 @@
                   "type": {
                     "title": "Type",
                     "type": "string",
-                    "description": "Switch: on/off. Light: on/off with an intensity. Fan: a speed. All: one switch for the whole lamp.",
+                    "description": "Switch: on/off. Light: on/off with an intensity. Fan: a speed. All: the power switch of the whole lamp, which brings its parts back as they were.",
                     "oneOf": [
                       { "title": "Keep the default", "enum": [""] },
                       { "title": "Switch", "enum": ["switch"] },
                       { "title": "Light (on/off + intensity)", "enum": ["light"] },
                       { "title": "Fan (speed)", "enum": ["fan"] },
-                      { "title": "All (master switch, data point = main power)", "enum": ["all"] }
+                      { "title": "All (power switch, data point = main power)", "enum": ["all"] }
                     ]
                   },
                   "brightnessDp": {

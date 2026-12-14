@@ -2,7 +2,7 @@
  * Extra controls: features of a lamp that are not plain light bulb features, exposed as additional HomeKit tiles
  * on the same accessory (a star projector has a star switch, a star intensity, a rotation speed...).
  *
- * Each extra is tied to a Tuya data point (`all` is a master switch: it is tied to the main power and drives the others).
+ * Each extra is tied to a Tuya data point (`all` is the power switch of the whole lamp: it is tied to the main power).
  * They come from two places:
  *  - a preset, for products we know (matched on the Tuya product id), so that nothing has to be configured;
  *  - the `extras` list of a light in the configuration, which can rename or hide preset extras and add new ones.
@@ -45,6 +45,11 @@ export interface Preset {
      * (On a star projector the "white" brightness is the intensity of the stars, which is an extra.)
      */
     whiteBrightness: boolean;
+    /**
+     * The main tile switches this data point instead of the lamp's main power. On a star projector the main tile is the
+     * nebula (its colour, its intensity and now its on/off), and the main power belongs to the `all` switch.
+     */
+    lightOnDp?: number;
     extras: ExtraOverride[];
 }
 
@@ -52,11 +57,12 @@ export interface Preset {
 const STAR_PROJECTOR: Preset = {
     name: 'Smart Star Projector',
     whiteBrightness: false,
+    // the nebula on/off (dp 103) is the on/off of the main tile, so the nebula needs no tile of its own
+    lightOnDp: 103,
     extras: [
-        // the Home app opens a list instead of toggling when a lamp has several tiles: a master switch is needed there
+        // the Home app opens a list instead of toggling when a lamp has several tiles: a power switch is needed there
         { dp: 20, type: 'all', name: 'All' },
         { dp: 102, type: 'light', name: 'Stars', brightnessDp: 22, min: 10, max: 1000, powerOn: true },
-        { dp: 103, type: 'switch', name: 'Nebula', powerOn: true },
         { dp: 101, type: 'fan', name: 'Rotation', min: 0, max: 1000, powerOn: true },
     ],
 };

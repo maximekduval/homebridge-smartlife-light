@@ -39,6 +39,11 @@ export class LightAccessory {
     private readonly refreshers: Array<(dps: Dps) => void> = [];
     /** Last non-zero speed of each fan, to resume at it when switched on again. */
     private readonly lastSpeed = new Map<number, number>();
+    /**
+     * State of each part of the lamp (nebula, stars...) the last time the lamp was powered. Switching the lamp off
+     * switches them off, and switching it on alone switches them all on: the power switch puts them back as they were.
+     */
+    private readonly remembered = new Map<number, boolean>();
 
     constructor(
         private readonly platform: Platform,
@@ -65,7 +70,7 @@ export class LightAccessory {
         this.service.setCharacteristic(Characteristic.Name, light.name);
         this.service.setPrimaryService(true);
 
-        this.bind(Characteristic.On, 'on', (v) => this.enqueue({ on: Boolean(v) }), () => this.state.on);
+        this.bind(Characteristic.On, 'on', (v) => this.setMainOn(Boolean(v)), () => this.mainOn(this.device?.dps ?? this.lastDps));
 
         // With cloud information the capabilities are known right away; otherwise they are read from the light.
         const profile = this.detectProfile({});
@@ -74,6 +79,27 @@ export class LightAccessory {
         }
 
         this.setupExtras(light.extras);
+        this.loadParts();
+    }
+
+    /** On/off of the main tile: the main power, or the part of the lamp it stands for (see `lightOnDp`). */
+    private mainOn(dps: Dps): boolean {
+        const dp = this.light.lightOnDp;
+        return dp === undefined ? this.state.on : this.state.on && Boolean(dps[dp]);
+    }
+
+    private setMainOn(on: boolean): Promise<void> {
+        const dp = this.light.lightOnDp;
+        if (dp === undefined) {
+            return this.enqueue({ on });
+        }
+        if (!on) {
+            return this.switchPartOff(dp);
+        }
+        if (!this.profile || this.state.on) {
+            return this.enqueue({}, { [dp]: true });
+        }
+        return this.enqueue({}, { [dp]: true, [this.profile.on]: true }, this.restoredParts(dp));
     }
 
     private detectProfile(live: Dps): LightProfile | null {
@@ -246,6 +272,7 @@ export class LightAccessory {
         }
         if (this.profile) {
             this.state = readState(this.profile, all, this.state);
+            this.rememberParts(all);
         }
         this.publish();
     }
@@ -260,7 +287,7 @@ export class LightAccessory {
         if (!p) {
             return;
         }
-        this.service.updateCharacteristic(Characteristic.On, s.on);
+        this.service.updateCharacteristic(Characteristic.On, this.mainOn(this.lastDps));
         if (p.brightness || p.color) {
             this.service.updateCharacteristic(Characteristic.Brightness, s.brightness);
         }
@@ -404,20 +431,49 @@ export class LightAccessory {
         return convert(dps[spec.dp], this.powered(spec, dps));
     }
 
+    /**
+     * The other parts of the lamp as they were before it was switched off, to bring back with it (turning the nebula on
+     * brings the stars back, and the other way round). `except` is the part being switched on. They go as defaults: a
+     * scene that sets one of them in the same batch wins.
+     */
+    private restoredParts(except: number): Dps {
+        const dps: Dps = {};
+        for (const [part, wasOn] of this.remembered) {
+            if (part !== except) {
+                dps[part] = wasOn;
+            }
+        }
+        return dps;
+    }
+
+    /**
+     * Switches a part of the lamp off. The other parts stay as they are, unless it was the last one on: the lamp is then
+     * switched off (the rotation stops with it), and the part is remembered as on, to come back with the lamp.
+     * Only for a lamp whose main tile is one of its parts (`lightOnDp`): elsewhere the main tile is the power.
+     */
+    private switchPartOff(dp: number): Promise<void> {
+        const dps = this.device?.dps ?? this.lastDps;
+        const parts = this.parts();
+        const lastOne = this.light.lightOnDp !== undefined && parts.includes(dp) && !parts.some((p) => p !== dp && Boolean(dps[p]));
+        if (lastOne && this.profile && this.state.on) {
+            return this.enqueue({}, { [this.profile.on]: false });
+        }
+        return this.enqueue({}, { [dp]: false });
+    }
+
     /** Sends a change of an extra. Turning one on also powers the lamp when the light needs it. */
     private writeExtra(spec: ExtraSpec, raw: Dps, turningOn = false, defaults: Dps = {}): Promise<void> {
-        const power: Dps = {};
-        if (spec.powerOn && turningOn && this.profile && !this.state.on) {
-            power[this.profile.on] = true;
+        if (!spec.powerOn || !turningOn || !this.profile || this.state.on) {
+            return this.enqueue({}, raw, defaults);
         }
-        return this.enqueue({}, { ...raw, ...power }, defaults);
+        return this.enqueue({}, { ...raw, [this.profile.on]: true }, { ...this.restoredParts(spec.dp), ...defaults });
     }
 
     private addSwitch(service: Service, spec: ExtraSpec) {
         const { Characteristic } = this.platform.api.hap;
         service.getCharacteristic(Characteristic.On)
             .onGet(() => this.readExtraState(spec, (raw, powered) => powered && Boolean(raw)))
-            .onSet((v) => this.writeExtra(spec, { [spec.dp]: Boolean(v) }, Boolean(v)));
+            .onSet((v) => (v ? this.writeExtra(spec, { [spec.dp]: true }, true) : this.switchPartOff(spec.dp)));
         this.refreshers.push((dps) => service.updateCharacteristic(Characteristic.On, this.powered(spec, dps) && Boolean(dps[spec.dp])));
     }
 
@@ -443,43 +499,73 @@ export class LightAccessory {
         });
     }
 
+    /** The parts of the lamp that its main power switches off with it: the main tile's own on/off and the powered extras. */
+    private parts(): number[] {
+        const dps = this.light.extras.filter((e) => e.powerOn && (e.type === 'switch' || e.type === 'light')).map((e) => e.dp);
+        return this.light.lightOnDp === undefined ? dps : [this.light.lightOnDp, ...dps];
+    }
+
+    /** Only while the lamp is powered: once it is off, its parts read as off whatever they were. */
+    private rememberParts(dps: Dps) {
+        if (!this.profile || !dps[this.profile.on]) {
+            return;
+        }
+        let changed = false;
+        for (const dp of this.parts()) {
+            const on = dps[dp];
+            if (typeof on === 'boolean' && this.remembered.get(dp) !== on) {
+                this.remembered.set(dp, on);
+                changed = true;
+            }
+        }
+        if (changed) {
+            // kept in the accessory's cache: a lamp switched off before Homebridge restarts still comes back as it was
+            this.accessory.context.parts = Object.fromEntries(this.remembered);
+            this.platform.saveAccessory(this.accessory);
+        }
+    }
+
+    /** The parts remembered before Homebridge last stopped. */
+    private loadParts() {
+        const saved: unknown = this.accessory.context?.parts;
+        if (!saved || typeof saved !== 'object') {
+            return;
+        }
+        const parts = this.parts();
+        for (const [dp, on] of Object.entries(saved)) {
+            if (typeof on === 'boolean' && parts.includes(Number(dp))) {
+                this.remembered.set(Number(dp), on);
+            }
+        }
+    }
+
     /**
-     * Master switch. It shows "on" only when the lamp is powered and every other extra is on, so that one tap from
-     * any partial state switches everything on; and one tap from "all on" switches the lamp (and so everything) off.
+     * Power switch of the whole lamp, like the one of the Smart Life app. Off switches the lamp off (the lamp switches
+     * its parts off with it); on brings every part back as it was. With nothing to bring back (nothing was on, or
+     * Homebridge just started with the lamp off) the lamp is simply powered, and it then switches all its parts on.
      */
     private addAll(service: Service, spec: ExtraSpec) {
         const { Characteristic } = this.platform.api.hap;
-        const members = () => this.light.extras.filter((e) => e !== spec && e.type !== 'all');
-        const isOn = (e: ExtraSpec, dps: Dps) => (e.type === 'fan' ? Number(dps[e.dp]) > e.min : Boolean(dps[e.dp]));
-        const allOn = (dps: Dps) => Boolean(dps[spec.dp]) && members().every((e) => isOn(e, dps));
-
         service.getCharacteristic(Characteristic.On)
             .onGet(() => {
                 if (!this.device?.isReady) {
                     throw this.commError();
                 }
-                return allOn(this.device.dps);
+                return Boolean(this.device.dps[spec.dp]);
             })
             .onSet((value) => {
                 if (!value) {
                     return this.enqueue({}, { [spec.dp]: false });
                 }
-                const dps = this.device?.dps ?? {};
                 const raw: Dps = { [spec.dp]: true };
-                const defaults: Dps = {};
-                for (const member of members()) {
-                    if (isOn(member, dps)) {
-                        continue;
-                    }
-                    if (member.type === 'fan') {
-                        defaults[member.dp] = this.lastSpeed.get(member.dp) ?? member.max; // resume where it was
-                    } else {
-                        raw[member.dp] = true;
+                if ([...this.remembered.values()].some(Boolean)) {
+                    for (const [dp, on] of this.remembered) {
+                        raw[dp] = on;
                     }
                 }
-                return this.enqueue({}, raw, defaults);
+                return this.enqueue({}, raw);
             });
-        this.refreshers.push((dps) => service.updateCharacteristic(Characteristic.On, allOn(dps)));
+        this.refreshers.push((dps) => service.updateCharacteristic(Characteristic.On, Boolean(dps[spec.dp])));
     }
 
     /**
