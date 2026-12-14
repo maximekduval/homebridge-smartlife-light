@@ -42,6 +42,11 @@ export class Platform implements DynamicPlatformPlugin {
         }
     }
 
+    /** Has Homebridge write an accessory's context to its cache, so that it is still there after a restart. */
+    saveAccessory(accessory: PlatformAccessory) {
+        this.api.updatePlatformAccessories([accessory]);
+    }
+
     private start() {
         let stored: StoredDevice[] = [];
         try {

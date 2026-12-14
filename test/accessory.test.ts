@@ -47,9 +47,12 @@ async function setup(version: ProtocolVersion, withCloudInfo = true, options: Se
     // HAP reports out-of-range values and similar mistakes as warnings: a plugin must not trigger any
     const warnings: string[] = [];
     accessory.on('characteristic-warning' as any, (_type: unknown, message: string) => warnings.push(message));
+    (accessory as any).context = {};
     options.prepare?.(accessory);
     const remembered: any[] = [];
+    const saved: unknown[] = [];
     const platform: any = {
+        saveAccessory: (a: any) => saved.push(structuredClone(a.context)),
         api: { hap },
         log: quiet,
         locator: { locate: async () => undefined },
@@ -250,6 +253,19 @@ describe('star projector power switch', () => {
         await settle();
         expect(fake.controls.every((c: Record<string, unknown>) => !('101' in c))).toBe(true);
         expect(await act(rotation, Characteristic.RotationSpeed)).toBe(40);
+    });
+
+    it('keeps what it remembers in the accessory cache, across a restart of Homebridge', async () => {
+        const first = await projector({ ...PROJECTOR_DPS, 102: false });
+        await first.connected();
+        expect((first.accessory as any).context.parts).toEqual({ 102: false, 103: true });
+
+        const { fake, all, act, connected } = await projector({ ...PROJECTOR_DPS, 20: false, 102: false, 103: false }, (cache) => {
+            (cache as any).context = { parts: { 102: false, 103: true, 999: true } };
+        });
+        await connected();
+        await act(all, Characteristic.On, true);
+        expect(fake.controls).toEqual([{ 20: true, 102: false, 103: true }]); // 999 is not a part of this lamp
     });
 
     it('just powers the lamp when there is nothing to bring back: the lamp then switches everything on', async () => {

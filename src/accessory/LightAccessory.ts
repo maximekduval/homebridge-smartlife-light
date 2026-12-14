@@ -79,6 +79,7 @@ export class LightAccessory {
         }
 
         this.setupExtras(light.extras);
+        this.loadParts();
     }
 
     /** On/off of the main tile: the main power, or the part of the lamp it stands for (see `lightOnDp`). */
@@ -509,9 +510,31 @@ export class LightAccessory {
         if (!this.profile || !dps[this.profile.on]) {
             return;
         }
+        let changed = false;
         for (const dp of this.parts()) {
-            if (typeof dps[dp] === 'boolean') {
-                this.remembered.set(dp, dps[dp] as boolean);
+            const on = dps[dp];
+            if (typeof on === 'boolean' && this.remembered.get(dp) !== on) {
+                this.remembered.set(dp, on);
+                changed = true;
+            }
+        }
+        if (changed) {
+            // kept in the accessory's cache: a lamp switched off before Homebridge restarts still comes back as it was
+            this.accessory.context.parts = Object.fromEntries(this.remembered);
+            this.platform.saveAccessory(this.accessory);
+        }
+    }
+
+    /** The parts remembered before Homebridge last stopped. */
+    private loadParts() {
+        const saved: unknown = this.accessory.context?.parts;
+        if (!saved || typeof saved !== 'object') {
+            return;
+        }
+        const parts = this.parts();
+        for (const [dp, on] of Object.entries(saved)) {
+            if (typeof on === 'boolean' && parts.includes(Number(dp))) {
+                this.remembered.set(Number(dp), on);
             }
         }
     }
