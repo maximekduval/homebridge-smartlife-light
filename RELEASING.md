@@ -14,9 +14,10 @@ How a new version of `homebridge-smartlife-light` reaches npm and the Homebridge
    `## X.Y.Z` section at the top of `CHANGELOG.md` in the same pull request.
    `npm test` fails when the version has no changelog section, so a release
    cannot go out without notes. Merge it once CI is green.
-2. On GitHub, go to Releases > Draft a new release, create the tag `vX.Y.Z` on
-   `main`, leave the description empty and publish.
-3. Two workflows start by themselves:
+2. Nothing to do by hand: the merge puts a new `version` on `main` and the
+   **Auto release** workflow creates the tag `vX.Y.Z` itself (see
+   [Automatic release](#automatic-release)).
+3. **Auto release** starts two workflows:
    - **Release** stages the package on npm. It first checks that the tag
      matches `version` in `package.json` and is on `main`.
    - **Release notes** copies the `## X.Y.Z` section of `CHANGELOG.md` into the
@@ -30,7 +31,7 @@ How a new version of `homebridge-smartlife-light` reaches npm and the Homebridge
    after that.
 
 Do not run `npm publish` or `npm version` with a tag on your machine: the
-version and the tag come from the pull request and the GitHub release.
+version and the tag come from the pull request and the **Auto release** workflow.
 
 The **Release** workflow authenticates with npm trusted publishing, configured
 on npmjs.com for this repository and `release.yml` with the stage-only
@@ -38,6 +39,33 @@ permission, so no npm token is stored in GitHub. That configuration is tied to
 the repository name and the workflow file name: if either is renamed, update the
 trusted publisher in the package settings on npmjs.com before the next release,
 or the **Release** workflow is refused.
+
+## Automatic release
+
+**Auto release** (`.github/workflows/auto-release.yml`) runs on every push to
+`main` that changes `package.json`. If the `version` it finds has no tag
+yet, it checks that `CHANGELOG.md` has a section for it, creates the tag
+`vX.Y.Z`, starts **Release** and **Release notes** on it, then waits for
+**Release** and fails if it fails. A push that leaves the version alone (a
+lockfile fix, a dev dependency) releases nothing.
+
+Nothing is public until the staged version is approved (step 4), so that
+approval is the only manual step of a release.
+
+- **Why it starts the other workflows itself:** a tag created with the default
+  token does not trigger other workflows, except `workflow_dispatch`. That is
+  why **Release** and **Release notes** also have that trigger, and no personal
+  access token is stored in GitHub.
+- **Dry run:** on every pull request that touches `package.json`,
+  `CHANGELOG.md` or these workflows, the run only reports, in its summary,
+  whether merging would release a version. The same report is available from
+  the Actions tab with **Auto release** > Run workflow > `dry_run`. Nothing is
+  created in either case.
+- **If Release fails after the tag was created:** the tag stays. Fix the cause,
+  then re-run the failed **Release** run from the Actions tab (the one on the
+  tag `vX.Y.Z`). Do not move or delete the tag.
+- **By hand:** drafting a GitHub release with a new tag `vX.Y.Z` on `main`
+  still starts **Release** and **Release notes**, as it did before.
 
 ## Release notes in the Homebridge UI
 
