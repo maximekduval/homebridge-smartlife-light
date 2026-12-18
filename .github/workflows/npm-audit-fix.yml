@@ -20,8 +20,8 @@ jobs:
   audit-fix:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
       - name: npm audit fix
@@ -32,7 +32,7 @@ jobs:
             echo "::endgroup::"
           done
       - name: Open pull request
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: auto/npm-audit-fix
           delete-branch: true
